@@ -4,7 +4,9 @@
 # Packages: @openai/codex, @anthropic-ai/claude-code, @google/gemini-cli, opencode, @github/copilot
 # Platform: linux/amd64, linux/arm64
 
-FROM ubuntu:rolling AS builder
+ARG UBUNTU_IMAGE=ubuntu:rolling
+
+FROM ${UBUNTU_IMAGE} AS builder
 
 # Build arguments for multi-platform support
 ARG TARGETARCH
@@ -184,7 +186,7 @@ RUN codex --version && \
     shellcheck --version
 
 # Final runtime stage
-FROM ubuntu:rolling
+FROM ${UBUNTU_IMAGE}
 
 ARG CACHEBUST
 

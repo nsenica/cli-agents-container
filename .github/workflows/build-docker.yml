@@ -33,6 +33,24 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4.4.1
 
+      - name: Resolve current Ubuntu rolling image
+        id: ubuntu
+        run: |
+          digest=$(docker buildx imagetools inspect ubuntu:rolling --format '{{.Manifest.Digest}}')
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "reference=ubuntu@$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Hash image-producing inputs
+        id: inputs
+        run: |
+          digest=$(sha256sum \
+            .github/workflows/build-docker.yml \
+            .dockerignore Dockerfile LICENSE NOTICE \
+            licenses/anthropic-claude-code/LICENSE \
+            scripts/install-addons.sh | sha256sum | cut -d' ' -f1)
+          echo "digest=sha256:$digest" >> "$GITHUB_OUTPUT"
+
       - name: Extract metadata (tags, labels)
         id: meta
         uses: docker/metadata-action@v6.2.0
@@ -51,11 +69,16 @@ jobs:
           load: true
           push: false
           tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:tested-${{ github.run_id }}-${{ github.run_attempt }}
-          labels: ${{ steps.meta.outputs.labels }}
+          labels: |
+            ${{ steps.meta.outputs.labels }}
+            org.opencontainers.image.base.name=ubuntu:rolling
+            org.opencontainers.image.base.digest=${{ steps.ubuntu.outputs.digest }}
+            io.github.nsenica.image-inputs=${{ steps.inputs.outputs.digest }}
           cache-from: type=gha,scope=ubuntu
           cache-to: type=gha,mode=max,scope=ubuntu
           build-args: |
             CACHEBUST=${{ github.run_id }}-${{ github.run_attempt }}
+            UBUNTU_IMAGE=${{ steps.ubuntu.outputs.reference }}
 
       - name: Run offline non-root smoke checks
         env:
@@ -126,10 +149,38 @@ jobs:
             "$RUNNER_TEMP/addon-versions.json" > "$RUNNER_TEMP/versions.json"
           jq -e 'has("node") and has("codex") and has("claude") and has("gemini") and has("opencode") and has("copilot") and has("sg") and has("yq") and has("gh") and has("glab") and has("kubectl") and has("stern") and has("rg") and has("fd") and has("jq") and has("shellcheck") and has("go") and has("python") and has("uv") and has("ruff") and has("backlog") and has("playwright") and has("chromium") and all(.[]; type == "string" and length > 0)' \
             "$RUNNER_TEMP/versions.json" >/dev/null
+          cp "$RUNNER_TEMP/versions.json" "$RUNNER_TEMP/candidate-versions.json"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compare tested image with published latest
+        id: compare
+        env:
+          PACKAGE_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          LOCAL_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:tested-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          if docker pull --platform linux/amd64 "$PACKAGE_IMAGE:latest"; then
+            bash scripts/publish-image.sh compare \
+              "$PACKAGE_IMAGE" "$LOCAL_IMAGE" \
+              "$RUNNER_TEMP/candidate-versions.json" "$GITHUB_WORKSPACE/version.json"
+          else
+            echo "Could not inspect published latest; publishing conservatively."
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Update version.json
+        if: steps.compare.outputs.changed == 'true'
+        run: |
           jq --arg ts "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
-            '{updated: $ts} + .' "$RUNNER_TEMP/versions.json" > version.json
+            '{updated: $ts} + .' "$RUNNER_TEMP/candidate-versions.json" > version.json
 
       - name: Update README versions table
+        if: steps.compare.outputs.changed == 'true'
         run: |
           TABLE=$(jq -r '
             "| Tool | Version |",
@@ -143,21 +194,16 @@ jobs:
             !skip { print }
           ' README.md > README.md.tmp && mv README.md.tmp README.md
 
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v4.8.0
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Publish the tested image
         id: publish
+        if: steps.compare.outputs.changed == 'true'
         env:
           PACKAGE_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           LOCAL_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:tested-${{ github.run_id }}-${{ github.run_attempt }}
         run: bash scripts/publish-image.sh publish "$PACKAGE_IMAGE" "$LOCAL_IMAGE"
 
       - name: Commit generated versions
+        if: steps.compare.outputs.changed == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -168,7 +214,7 @@ jobs:
           fi
 
       - name: Prune obsolete GHCR versions
-        if: steps.publish.outputs.previous != ''
+        if: steps.compare.outputs.changed == 'true' && steps.publish.outputs.previous != ''
         env:
           GH_TOKEN: ${{ github.token }}
           PACKAGE_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
