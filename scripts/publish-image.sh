@@ -34,13 +34,14 @@ verify_tags() {
 }
 
 publish() {
-  local tested=$1 tested_config latest previous old_config push_output
+  local tested=$1 tested_id latest previous old_config push_output
   latest=$(resolve_tag latest) || { echo "Could not resolve existing latest." >&2; return 1; }
   old_config=$(image_config "$latest")
-  tested_config=$(docker image inspect --format '{{.Id}}' "$tested")
-  [[ "$tested_config" =~ $digest_pattern ]] || return 1
+  tested_id=$(docker image inspect --format '{{.Id}}' "$tested")
+  [[ "$tested_id" =~ $digest_pattern ]] || return 1
 
-  if [[ "$tested_config" == "$old_config" ]]; then
+  # Docker image stores can report either the manifest or the config as the image ID.
+  if [[ "$tested_id" == "$latest" || "$tested_id" == "$old_config" ]]; then
     if ! previous=$(resolve_tag previous) || [[ "$previous" == "$latest" ]]; then
       echo "Latest already matches the tested image. There is no verified distinct previous image to retain."
       return 0
@@ -56,8 +57,8 @@ publish() {
     fi
     printf '%s\n' "$push_output"
     latest=$(sed -nE 's/^latest: digest: (sha256:[0-9a-f]{64}) size: [0-9]+$/\1/p' <<<"$push_output")
-    [[ "$latest" =~ $digest_pattern && "$(image_config "$latest")" == "$tested_config" ]] || {
-      echo "Published image config does not match the tested image." >&2
+    [[ "$latest" =~ $digest_pattern && ( "$latest" == "$tested_id" || "$(image_config "$latest")" == "$tested_id" ) ]] || {
+      echo "Published image does not match the tested image ID." >&2
       return 1
     }
   fi
