@@ -1,4 +1,5 @@
 # syntax=docker/dockerfile:1
+# Downstream additions by nsenica, 2026-12-14: Ubuntu AMD64 add-on tooling and notices.
 # Multi-stage Dockerfile for AI Tools on Ubuntu (rolling)
 # Packages: @openai/codex, @anthropic-ai/claude-code, @google/gemini-cli, opencode, @github/copilot
 # Platform: linux/amd64, linux/arm64
@@ -65,7 +66,10 @@ RUN ASG_ARCH=$([ "$TARGETARCH" = "amd64" ] && echo "x86_64" || echo "aarch64") &
         -o /tmp/ast-grep.zip && \
     unzip -o /tmp/ast-grep.zip sg ast-grep -d /usr/local/bin && \
     rm /tmp/ast-grep.zip && \
-    chmod +x /usr/local/bin/sg /usr/local/bin/ast-grep
+    chmod +x /usr/local/bin/sg /usr/local/bin/ast-grep && \
+    mkdir -p /usr/share/licenses/third-party/ast-grep && \
+    curl -fsSL "https://raw.githubusercontent.com/ast-grep/ast-grep/${ASG_VERSION}/LICENSE" \
+        -o /usr/share/licenses/third-party/ast-grep/LICENSE
 
 # Install yq from GitHub releases
 RUN TARGETARCH_VAL=$([ "$TARGETARCH" = "amd64" ] && echo "amd64" || echo "arm64") && \
@@ -74,16 +78,23 @@ RUN TARGETARCH_VAL=$([ "$TARGETARCH" = "amd64" ] && echo "amd64" || echo "arm64"
     echo "Installing yq ${YQ_TAG}" && \
     curl -fsSL "https://github.com/mikefarah/yq/releases/download/${YQ_TAG}/yq_linux_${TARGETARCH_VAL}" \
         -o /usr/local/bin/yq && \
-    chmod +x /usr/local/bin/yq
+    chmod +x /usr/local/bin/yq && \
+    mkdir -p /usr/share/licenses/third-party/yq && \
+    curl -fsSL "https://raw.githubusercontent.com/mikefarah/yq/${YQ_TAG}/LICENSE" \
+        -o /usr/share/licenses/third-party/yq/LICENSE
 
 # Install glab (GitLab CLI) from GitLab releases
 RUN TARGETARCH_VAL=$([ "$TARGETARCH" = "amd64" ] && echo "amd64" || echo "arm64") && \
-    GLAB_VERSION=$(curl -fsSL "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases?per_page=1" | \
-        jq -r '.[0].tag_name | ltrimstr("v")') && \
+    GLAB_TAG=$(curl -fsSL "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/releases?per_page=1" | \
+        jq -r '.[0].tag_name') && \
+    GLAB_VERSION=${GLAB_TAG#v} && \
     echo "Installing glab v${GLAB_VERSION}" && \
     curl -fsSL "https://gitlab.com/api/v4/projects/gitlab-org%2Fcli/packages/generic/glab/${GLAB_VERSION}/glab_${GLAB_VERSION}_linux_${TARGETARCH_VAL}.tar.gz" | \
     tar -xz -C /usr/local/bin --strip-components=1 bin/glab && \
-    chmod +x /usr/local/bin/glab
+    chmod +x /usr/local/bin/glab && \
+    mkdir -p /usr/share/licenses/third-party/glab && \
+    curl -fsSL "https://gitlab.com/gitlab-org/cli/-/raw/${GLAB_TAG}/LICENSE" \
+        -o /usr/share/licenses/third-party/glab/LICENSE
 
 # Install kubectl from official release
 RUN TARGETARCH_VAL=$([ "$TARGETARCH" = "amd64" ] && echo "amd64" || echo "arm64") && \
@@ -91,7 +102,10 @@ RUN TARGETARCH_VAL=$([ "$TARGETARCH" = "amd64" ] && echo "amd64" || echo "arm64"
     echo "Installing kubectl ${KUBECTL_VERSION}" && \
     curl -fsSL "https://dl.k8s.io/release/${KUBECTL_VERSION}/bin/linux/${TARGETARCH_VAL}/kubectl" \
         -o /usr/local/bin/kubectl && \
-    chmod +x /usr/local/bin/kubectl
+    chmod +x /usr/local/bin/kubectl && \
+    mkdir -p /usr/share/licenses/third-party/kubectl && \
+    curl -fsSL "https://raw.githubusercontent.com/kubernetes/kubernetes/${KUBECTL_VERSION}/LICENSE" \
+        -o /usr/share/licenses/third-party/kubectl/LICENSE
 
 # Install stern (multi-pod log tailing) from GitHub releases
 RUN TARGETARCH_VAL=$([ "$TARGETARCH" = "amd64" ] && echo "amd64" || echo "arm64") && \
@@ -101,7 +115,10 @@ RUN TARGETARCH_VAL=$([ "$TARGETARCH" = "amd64" ] && echo "amd64" || echo "arm64"
     echo "Installing stern ${STERN_TAG}" && \
     curl -fsSL "https://github.com/stern/stern/releases/download/${STERN_TAG}/stern_${STERN_VERSION}_linux_${TARGETARCH_VAL}.tar.gz" | \
     tar -xz -C /usr/local/bin stern && \
-    chmod +x /usr/local/bin/stern
+    chmod +x /usr/local/bin/stern && \
+    mkdir -p /usr/share/licenses/third-party/stern && \
+    curl -fsSL "https://raw.githubusercontent.com/stern/stern/${STERN_TAG}/LICENSE" \
+        -o /usr/share/licenses/third-party/stern/LICENSE
 
 # Install npm-based AI tools globally
 RUN npm install -g \
@@ -129,7 +146,10 @@ RUN if [ "$TARGETARCH" = "amd64" ]; then \
     echo "Installing opencode ${OPENCODE_TAG}" && \
     curl -fsSL "https://github.com/anomalyco/opencode/releases/download/${OPENCODE_TAG}/opencode-linux-${OPENCODE_ARCH}.tar.gz" | \
     tar -xz -C /usr/local/bin && \
-    chmod +x /usr/local/bin/opencode
+    chmod +x /usr/local/bin/opencode && \
+    mkdir -p /usr/share/licenses/third-party/opencode && \
+    curl -fsSL "https://raw.githubusercontent.com/anomalyco/opencode/${OPENCODE_TAG}/LICENSE" \
+        -o /usr/share/licenses/third-party/opencode/LICENSE
 
 # Install paco (Paco AI code reviewer CLI) from GitHub releases
 RUN TARGETARCH_VAL=$([ "$TARGETARCH" = "amd64" ] && echo "amd64" || echo "arm64") && \
@@ -139,7 +159,10 @@ RUN TARGETARCH_VAL=$([ "$TARGETARCH" = "amd64" ] && echo "amd64" || echo "arm64"
     echo "Installing paco ${PACO_TAG}" && \
     curl -fsSL "https://github.com/pipelines-as-code/paco-cli/releases/download/${PACO_TAG}/paco_${PACO_VERSION}_linux_${TARGETARCH_VAL}.tar.gz" | \
     tar -xz -C /usr/local/bin paco && \
-    chmod +x /usr/local/bin/paco
+    chmod +x /usr/local/bin/paco && \
+    mkdir -p /usr/share/licenses/third-party/paco && \
+    curl -fsSL "https://raw.githubusercontent.com/pipelines-as-code/paco-cli/${PACO_TAG}/LICENSE" \
+        -o /usr/share/licenses/third-party/paco/LICENSE
 
 # Verify installations
 RUN codex --version && \
@@ -163,13 +186,17 @@ RUN codex --version && \
 # Final runtime stage
 FROM ubuntu:rolling
 
+ARG CACHEBUST
+
 # Build arguments
 ARG NODE_MAJOR=20
 
 # Environment variables
 ENV DEBIAN_FRONTEND=noninteractive \
     NODE_ENV=production \
-    PATH="/user/.local/bin:${PATH}"
+    GOPATH=/go \
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    PATH="/usr/local/go/bin:/opt/python/bin:/user/.local/bin:${PATH}"
 
 # Install minimal runtime dependencies
 RUN apt-get update && \
@@ -211,21 +238,33 @@ RUN NODE_VERSION="20.19.1" && \
 # Copy installed tools from builder stage
 COPY --from=builder /usr/local/lib/node_modules /usr/local/lib/node_modules
 COPY --from=builder /usr/local/bin /usr/local/bin
+COPY --from=builder /usr/share/licenses/third-party /usr/share/licenses/third-party
+
+COPY scripts/install-addons.sh /tmp/install-addons.sh
+RUN echo "Build cache key: ${CACHEBUST}" && \
+    bash /tmp/install-addons.sh && \
+    rm /tmp/install-addons.sh
+
+COPY LICENSE NOTICE /usr/share/licenses/cli-agents-container/
+COPY licenses/anthropic-claude-code/LICENSE /usr/share/licenses/anthropic-claude-code/LICENSE
+
+RUN install -D -m 0644 /usr/local/lib/node_modules/@github/copilot/LICENSE.md \
+        /usr/share/licenses/github-copilot-cli/LICENSE.md
 
 # Remove ubuntu user if it exists from base image, then create aiuser with UID/GID 1000
 RUN (userdel -r ubuntu 2>/dev/null || true) && \
     groupadd -g 1000 aiuser && \
     useradd -m -u 1000 -g 1000 -d /user -s /bin/bash aiuser && \
-    chown -R aiuser:aiuser /user
+    chown -R aiuser:aiuser /user /go
 
 # Set default user
 USER aiuser
 WORKDIR /user
 
 # Add labels for GitHub Container Registry
-LABEL org.opencontainers.image.source="https://github.com/chmouel/agents-image"
-LABEL org.opencontainers.image.description="Ubuntu-based multi-arch image with AI coding assistants (Codex, Claude Code, Gemini CLI, OpenCode) and other developer tools"
-LABEL org.opencontainers.image.licenses="MIT"
+LABEL org.opencontainers.image.source="https://github.com/nsenica/cli-agents-container"
+LABEL org.opencontainers.image.description="Ubuntu AMD64 development image with AI coding assistants, Go and Python tooling, and Playwright Chromium"
+LABEL org.opencontainers.image.licenses="Apache-2.0"
 
 # Default command
 CMD ["/bin/bash"]

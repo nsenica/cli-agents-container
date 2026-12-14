@@ -1,0 +1,86 @@
+#!/usr/bin/env bash
+# Copyright 2026 nsenica. Licensed under Apache-2.0; see ../LICENSE.
+# Downstream additions by nsenica, 2026-12-14: install Ubuntu development tooling.
+set -euo pipefail
+
+export DEBIAN_FRONTEND=noninteractive
+export GOPATH=/go
+export PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+export PATH="/usr/local/go/bin:/opt/python/bin:/user/.local/bin:${PATH}"
+
+apt-get update
+apt-get install -y --no-install-recommends \
+	libnss3 \
+	libnspr4 \
+	libatk1.0-0t64 \
+	libatk-bridge2.0-0t64 \
+	libdrm2 \
+	libxkbcommon0 \
+	libxcomposite1 \
+	libxdamage1 \
+	libxfixes3 \
+	libxrandr2 \
+	libgbm1 \
+	libasound2t64 \
+	libcups2t64 \
+	libpango-1.0-0 \
+	libcairo2 \
+	libglib2.0-0t64 \
+	fontconfig \
+	fonts-liberation
+apt-get clean
+rm -rf /var/lib/apt/lists/*
+
+GO_VERSION=$(curl -fsSL 'https://go.dev/dl/?mode=json' | jq -r 'map(select(.stable == true))[0].version')
+curl -fsSL "https://go.dev/dl/${GO_VERSION}.linux-amd64.tar.gz" | tar -xz -C /usr/local
+mkdir -p /go
+
+PYTHON_RELEASE=$(curl -fsSL 'https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest')
+PYTHON_TAG=$(jq -r '.tag_name' <<<"$PYTHON_RELEASE")
+PYTHON_ASSET=$(jq -r '.assets[].name | select(test("^cpython-[0-9]+\\.[0-9]+\\.[0-9]+\\+[0-9]+-x86_64-unknown-linux-gnu-install_only_stripped\\.tar\\.gz$"))' <<<"$PYTHON_RELEASE" | sort -V | tail -1)
+test -n "$PYTHON_TAG" && test -n "$PYTHON_ASSET"
+mkdir -p /opt/python
+curl -fsSL "https://github.com/astral-sh/python-build-standalone/releases/download/${PYTHON_TAG}/${PYTHON_ASSET}" | \
+	tar -xzf - -C /opt/python --strip-components=1
+mkdir -p /usr/share/licenses/third-party/python-build-standalone
+curl -fsSL "https://raw.githubusercontent.com/astral-sh/python-build-standalone/${PYTHON_TAG}/LICENSE" \
+	-o /usr/share/licenses/third-party/python-build-standalone/LICENSE
+curl -fsSL "https://raw.githubusercontent.com/astral-sh/python-build-standalone/${PYTHON_TAG}/LICENSE.cpython.txt" \
+	-o /usr/share/licenses/third-party/python-build-standalone/LICENSE.cpython.txt
+
+UV_TAG=$(curl -fsSL 'https://api.github.com/repos/astral-sh/uv/releases/latest' | jq -r '.tag_name')
+RUFF_TAG=$(curl -fsSL 'https://api.github.com/repos/astral-sh/ruff/releases/latest' | jq -r '.tag_name')
+curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_TAG}/uv-x86_64-unknown-linux-gnu.tar.gz" | \
+	tar -xz --strip-components=1 -C /usr/local/bin uv-x86_64-unknown-linux-gnu/uv
+curl -fsSL "https://github.com/astral-sh/ruff/releases/download/${RUFF_TAG}/ruff-x86_64-unknown-linux-gnu.tar.gz" | \
+	tar -xz --strip-components=1 -C /usr/local/bin ruff-x86_64-unknown-linux-gnu/ruff
+chmod +x /usr/local/bin/uv /usr/local/bin/ruff
+mkdir -p /usr/share/licenses/uv /usr/share/licenses/ruff
+curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/${UV_TAG}/LICENSE-APACHE" \
+	-o /usr/share/licenses/uv/LICENSE-APACHE
+curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/${UV_TAG}/LICENSE-MIT" \
+	-o /usr/share/licenses/uv/LICENSE-MIT
+curl -fsSL "https://raw.githubusercontent.com/astral-sh/ruff/${RUFF_TAG}/LICENSE" \
+	-o /usr/share/licenses/ruff/LICENSE
+
+npm install -g backlog.md playwright
+npm cache clean --force
+playwright install --only-shell chromium
+find /ms-playwright -mindepth 1 -maxdepth 1 -type d -name 'ffmpeg-*' -exec rm -rf {} +
+find /ms-playwright -iname '*widevine*' -prune -exec rm -rf {} +
+chmod -R a+rX /ms-playwright
+
+CODEX_VERSION=$(node -p "require('/usr/local/lib/node_modules/@openai/codex/package.json').version")
+mkdir -p /usr/share/licenses/third-party/{openai-codex,chromium}
+curl -fsSL "https://raw.githubusercontent.com/openai/codex/rust-v${CODEX_VERSION}/LICENSE" \
+	-o /usr/share/licenses/third-party/openai-codex/LICENSE
+chromium_license=$(find /ms-playwright -name 'LICENSE.headless_shell' -print -quit)
+test -n "$chromium_license"
+cp "$chromium_license" /usr/share/licenses/third-party/chromium/LICENSE
+
+go version
+python3 --version
+uv --version
+ruff --version
+backlog --version
+playwright --version

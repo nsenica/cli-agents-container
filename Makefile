@@ -1,20 +1,18 @@
+# Downstream additions by nsenica, 2026-12-14: use Ubuntu AMD64 local targets.
 IMAGE_NAME ?= agents-image
-PLATFORMS ?= linux/amd64,linux/arm64
 
-.PHONY: all ubuntu ubi buildx-ubuntu buildx-ubi buildx-all
+.PHONY: all ubuntu buildx-ubuntu smoke
 
-all: ubuntu ubi
+all: ubuntu
 
 ubuntu:
-	docker build -t $(IMAGE_NAME) .
-
-ubi:
-	docker build -f Dockerfile.ubi -t $(IMAGE_NAME):ubi .
-
-buildx-all: buildx-ubuntu buildx-ubi
+	docker build --platform linux/amd64 -t $(IMAGE_NAME) .
 
 buildx-ubuntu:
-	docker buildx build --platform $(PLATFORMS) -t $(IMAGE_NAME) .
+	docker buildx build --platform linux/amd64 --load -t $(IMAGE_NAME) .
 
-buildx-ubi:
-	docker buildx build --platform $(PLATFORMS) -f Dockerfile.ubi -t $(IMAGE_NAME):ubi .
+smoke: ubuntu
+	docker run --rm --platform linux/amd64 --network none \
+		--volume "$(CURDIR)/tests:/image-smoke:ro" \
+		--workdir /image-smoke \
+		$(IMAGE_NAME) bash /image-smoke/smoke.sh

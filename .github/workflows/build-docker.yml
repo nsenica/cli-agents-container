@@ -1,4 +1,5 @@
 name: Build and Push Docker Image
+# Downstream additions by nsenica, 2026-12-14: qualify Ubuntu AMD64 before publishing.
 
 on:
   # Allow manual trigger
@@ -20,114 +21,114 @@ jobs:
   build-and-push:
     runs-on: ubuntu-latest
 
-    strategy:
-      matrix:
-        include:
-          - variant: ubuntu
-            dockerfile: Dockerfile
-            suffix: ""
-          - variant: ubi
-            dockerfile: Dockerfile.ubi
-            suffix: "-ubi"
-
     permissions:
-      contents: read
+      contents: write
       packages: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-        with:
-          platforms: linux/amd64,linux/arm64
-
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Extract metadata (tags, labels)
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-          flavor: |
-            suffix=${{ matrix.suffix }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=sha,prefix={{branch}}-
             type=ref,event=pr
 
-      - name: Build and push Docker image
+      - name: Build local Ubuntu AMD64 image
         uses: docker/build-push-action@v5
         with:
           context: .
-          file: ${{ matrix.dockerfile }}
-          platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' }}
-          tags: ${{ steps.meta.outputs.tags }}
+          file: Dockerfile
+          platforms: linux/amd64
+          pull: true
+          load: true
+          push: false
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:tested-${{ github.run_id }}-${{ github.run_attempt }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha,scope=${{ matrix.variant }}
-          cache-to: type=gha,mode=max,scope=${{ matrix.variant }}
+          cache-from: type=gha,scope=ubuntu
+          cache-to: type=gha,mode=max,scope=ubuntu
           build-args: |
-            CACHEBUST=${{ github.run_id }}
+            CACHEBUST=${{ github.run_id }}-${{ github.run_attempt }}
 
-      - name: Image digest
-        run: echo "Image (${{ matrix.variant }}) built and pushed successfully!"
-
-  update-versions:
-    runs-on: ubuntu-latest
-    needs: build-and-push
-    if: github.event_name != 'pull_request'
-    permissions:
-      contents: write
-      packages: read
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ${{ env.REGISTRY }}
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract tool versions from image
+      - name: Run offline non-root smoke checks
+        env:
+          LOCAL_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:tested-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
-          docker pull --platform linux/amd64 ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
-          docker run --rm --platform linux/amd64 \
-            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest bash -c '
-            jq -n \
-              --arg node "$(node --version | tr -d v)" \
-              --arg codex "$(codex --version 2>&1 | head -1)" \
-              --arg claude "$(claude --version 2>&1 | head -1)" \
-              --arg gemini "$(gemini --version 2>&1 | head -1)" \
-              --arg opencode "$(opencode --version 2>&1 | head -1)" \
-              --arg copilot "$(copilot --version 2>&1 | head -1)" \
-              --arg sg "$(sg --version 2>&1 | head -1)" \
-              --arg yq "$(yq --version 2>&1 | head -1)" \
-              --arg gh "$(gh --version 2>&1 | head -1)" \
-              --arg glab "$(glab --version 2>&1 | head -1)" \
-              --arg kubectl "$(kubectl version --client 2>&1 | head -1)" \
-              --arg stern "$(stern --version 2>&1 | head -1)" \
-              --arg rg "$(rg --version 2>&1 | head -1)" \
-              --arg fd "$(fd --version 2>&1 | head -1)" \
-              --arg jq "$(jq --version 2>&1)" \
-              --arg shellcheck "$(shellcheck --version 2>&1 | grep version: | awk '"'"'{print $2}'"'"')" \
-              '"'"'{node:$node,codex:$codex,claude:$claude,gemini:$gemini,opencode:$opencode,copilot:$copilot,sg:$sg,yq:$yq,gh:$gh,glab:$glab,kubectl:$kubectl,stern:$stern,rg:$rg,fd:$fd,jq:$jq,shellcheck:$shellcheck}'"'"'
-          ' > version.json
+          docker run --rm --platform linux/amd64 --network none \
+            --volume "$GITHUB_WORKSPACE/tests:/image-smoke:ro" \
+            --workdir /image-smoke \
+            "$LOCAL_IMAGE" bash /image-smoke/smoke.sh
+
+      - name: Extract installed versions from tested image
+        env:
+          LOCAL_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:tested-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          docker run --rm -i --platform linux/amd64 --network none "$LOCAL_IMAGE" bash -s > "$RUNNER_TEMP/base-versions.json" <<'EOF'
+          set -euo pipefail
+          declare -A versions
+          probe() {
+            local name=$1 output
+            shift
+            output=$("$@" 2>&1)
+            [[ "$output" =~ ([0-9]+\.[0-9]+(\.[0-9]+(\.[0-9]+)?)?) ]] || {
+              echo "Version probe failed for $name: $output" >&2
+              exit 1
+            }
+            versions[$name]=${BASH_REMATCH[1]}
+          }
+          probe node node --version
+          probe codex codex --version
+          probe claude claude --version
+          probe gemini gemini --version
+          probe opencode opencode --version
+          probe copilot copilot --version
+          probe paco paco version
+          probe sg ast-grep --version
+          probe yq yq --version
+          probe gh gh --version
+          probe glab glab --version
+          probe kubectl kubectl version --client
+          probe stern stern --version
+          probe rg rg --version
+          probe fd fd --version
+          probe jq jq --version
+          probe shellcheck shellcheck --version
+          jq -n \
+            --arg node "${versions[node]}" \
+            --arg codex "${versions[codex]}" \
+            --arg claude "${versions[claude]}" \
+            --arg gemini "${versions[gemini]}" \
+            --arg opencode "${versions[opencode]}" \
+            --arg copilot "${versions[copilot]}" \
+            --arg paco "${versions[paco]}" \
+            --arg sg "${versions[sg]}" \
+            --arg yq "${versions[yq]}" \
+            --arg gh "${versions[gh]}" \
+            --arg glab "${versions[glab]}" \
+            --arg kubectl "${versions[kubectl]}" \
+            --arg stern "${versions[stern]}" \
+            --arg rg "${versions[rg]}" \
+            --arg fd "${versions[fd]}" \
+            --arg jq "${versions[jq]}" \
+            --arg shellcheck "${versions[shellcheck]}" \
+            '{node:$node,codex:$codex,claude:$claude,gemini:$gemini,opencode:$opencode,copilot:$copilot,paco:$paco,sg:$sg,yq:$yq,gh:$gh,glab:$glab,kubectl:$kubectl,stern:$stern,rg:$rg,fd:$fd,jq:$jq,shellcheck:$shellcheck}'
+          EOF
+          bash scripts/extract-addon-versions.sh "$LOCAL_IMAGE" > "$RUNNER_TEMP/addon-versions.json"
+          jq -s '.[0] * .[1]' \
+            "$RUNNER_TEMP/base-versions.json" \
+            "$RUNNER_TEMP/addon-versions.json" > "$RUNNER_TEMP/versions.json"
+          jq -e 'has("node") and has("codex") and has("claude") and has("gemini") and has("opencode") and has("copilot") and has("sg") and has("yq") and has("gh") and has("glab") and has("kubectl") and has("stern") and has("rg") and has("fd") and has("jq") and has("shellcheck") and has("go") and has("python") and has("uv") and has("ruff") and has("backlog") and has("playwright") and has("chromium") and all(.[]; type == "string" and length > 0)' \
+            "$RUNNER_TEMP/versions.json" >/dev/null
           jq --arg ts "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
-            '{updated: $ts} + .' version.json > version.json.tmp
-          mv version.json.tmp version.json
+            '{updated: $ts} + .' "$RUNNER_TEMP/versions.json" > version.json
 
       - name: Update README versions table
         run: |
@@ -143,7 +144,25 @@ jobs:
             !skip { print }
           ' README.md > README.md.tmp && mv README.md.tmp README.md
 
-      - name: Commit and push version.json and README.md
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish the tested image
+        env:
+          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+          LOCAL_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:tested-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          while IFS= read -r tag; do
+            [[ -n "$tag" ]] || continue
+            docker tag "$LOCAL_IMAGE" "$tag"
+            docker push "$tag"
+          done <<< "$IMAGE_TAGS"
+
+      - name: Commit generated versions
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"

@@ -1,0 +1,54 @@
+cli-agents-container
+====================
+
+Upstream attribution
+--------------------
+This fork contains work from chmouel/cli-agents-container:
+https://github.com/chmouel/cli-agents-container
+The upstream Apache License 2.0 is retained in LICENSE. No upstream NOTICE
+file was present in the source tree.
+
+Downstream work
+---------------
+Changes made by nsenica, including added repository files, are provided under
+the Apache License 2.0 in LICENSE. Downstream modifications are documented in
+this notice and Git history; changed source and configuration files identify
+the additions where practical.
+
+Bundled third-party software
+----------------------------
+Release-matched license and attribution texts for binary-only CLI packages are
+copied to /usr/share/licenses/third-party. System package notices and the
+Node.js distribution license remain with their package and runtime files. The
+image retains Go's license in /usr/local/go,
+CPython's PSF notice in /opt/python/lib/python*/LICENSE.txt, uv's Apache and
+MIT licenses at /usr/share/licenses/uv, and Ruff's license at
+/usr/share/licenses/ruff. npm package licenses remain in
+/usr/local/lib/node_modules. Modified source files identify downstream work
+where their format supports comments; new repository files are Apache-2.0
+contributions.
+
+Playwright's package license remains in its npm directory, and Chromium's
+license and credits remain with the installed browser files.
+
+The image includes Playwright's Chromium browser and its browser license and
+credits. Playwright's separate FFmpeg and Widevine components are not included.
+
+The GitHub Copilot CLI is redistributed unmodified under the terms in its
+LICENSE.md, also installed at /usr/share/licenses/github-copilot-cli/LICENSE.md.
+Its service, account, and redistribution requirements are separate from this
+image's license; see https://github.com/github/copilot-cli/blob/main/LICENSE.md.
+
+Claude Code is proprietary software from Anthropic and remains subject to
+Anthropic's applicable terms. Anthropic's legal guidance and Commercial Terms
+of Service are at:
+https://code.claude.com/docs/en/legal-and-compliance
+https://www.anthropic.com/legal/commercial-terms
+The vendor's license notice is included at
+/usr/share/licenses/anthropic-claude-code/LICENSE in the image.
+
+This notice does not grant rights to any third-party software or service. It
+does not by itself establish that redistribution conditions for proprietary,
+copyleft, Chromium, or base-image components have been met; those conditions
+and corresponding-source obligations remain subject to release-specific
+verification before publication.

@@ -1,4 +1,5 @@
 # AI Agents Auto-Build Docker Image
+<!-- Downstream additions by nsenica, 2026-12-14: documents Ubuntu AMD64 add-on tools. -->
 
 Automated daily builds of an Ubuntu-based Docker image with popular AI coding assistants pre-installed.
 
@@ -7,7 +8,16 @@ Automated daily builds of an Ubuntu-based Docker image with popular AI coding as
 - **@openai/codex** - OpenAI Codex CLI coding agent
 - **@anthropic-ai/claude-code** - Anthropic Claude Code CLI
 - **@google/gemini-cli** - Google Gemini CLI
+- **GitHub Copilot CLI** - GitHub's Copilot command-line client
 - **opencode** - OpenCode AI assistant
+- **Paco** - command-line code review utility
+- **Go** - Go compiler and standard toolchain
+- **CPython** - latest stable Python 3 interpreter
+- **uv** - Python package and project manager
+- **Ruff** - Python linter and formatter
+- **Backlog.md** - local-first task CLI and stdio MCP server
+- **Playwright** - browser automation library with its matching Chromium build
+- **GitHub CLI, GitLab CLI, kubectl, stern, yq, ast-grep, ripgrep, fd, jq, make and ShellCheck** - general development and repository utilities
 
 ## Current Versions
 
@@ -15,23 +25,31 @@ Automated daily builds of an Ubuntu-based Docker image with popular AI coding as
 | Tool | Version |
 |------|---------|
 | node | 20.19.1 |
-| codex | codex-cli 0.177.1 |
-| claude | 2.1.345 (Claude Code) |
+| codex | 0.177.4 |
+| claude | 2.1.346 |
 | gemini | 0.73.0 |
-| opencode | opencode v2.5.1 |
-| copilot | GitHub Copilot CLI 1.0.125. |
-| sg | ======================================================================== |
-| yq | yq (https://github.com/mikefarah/yq/) version v4.54.3 |
-| gh | gh version 2.105.0 (2026-11-17) |
-| glab | glab 1.138.0 (5babdc6de) |
-| kubectl | Client Version: v1.37.4 |
-| stern | version: 1.35.0 |
-| rg | ripgrep 15.2.0 |
-| fd | fdfind 10.4.2 |
-| jq | jq-1.8.2 |
+| opencode | 2.5.1 |
+| copilot | 1.0.126 |
+| paco | 0.3.0 |
+| sg | 0.51.4 |
+| yq | 4.55.1 |
+| gh | 2.107.0 |
+| glab | 1.139.0 |
+| kubectl | 1.37.4 |
+| stern | 1.35.0 |
+| rg | 15.2.0 |
+| fd | 10.4.2 |
+| jq | 1.8.2 |
 | shellcheck | 0.11.0 |
+| go | 1.27.5 |
+| python | 3.15.3 |
+| uv | 0.13.15 |
+| ruff | 0.17.7 |
+| backlog | 1.57.4 |
+| playwright | 1.66.0 |
+| chromium | 160.0.8195.19 |
 
-_Last updated: 2026-12-11T18:04:23Z_
+_Last updated: 2026-12-14T18:40:18Z_
 <!-- versions-end -->
 
 ## Usage
@@ -39,29 +57,39 @@ _Last updated: 2026-12-11T18:04:23Z_
 ### Pull from GitHub Container Registry
 
 ```bash
-docker pull ghcr.io/chmouel/agents-image:latest
+docker pull ghcr.io/nsenica/agents-image:latest
 ```
 
 ### Run the container
 
 ```bash
-docker run -it ghcr.io/chmouel/agents-image:latest
+docker run -it ghcr.io/nsenica/agents-image:latest
 ```
 
 ### Run a specific tool
 
 ```bash
 # Run Codex
-docker run -it ghcr.io/chmouel/agents-image:latest codex --help
+docker run -it ghcr.io/nsenica/agents-image:latest codex --help
 
 # Run Gemini
-docker run -it ghcr.io/chmouel/agents-image:latest gemini --help
+docker run -it ghcr.io/nsenica/agents-image:latest gemini --help
 
 # Run Claude
-docker run -it ghcr.io/chmouel/agents-image:latest claude --help
+docker run -it ghcr.io/nsenica/agents-image:latest claude --help
 
 # Run OpenCode
-docker run -it ghcr.io/chmouel/agents-image:latest opencode --help
+docker run -it ghcr.io/nsenica/agents-image:latest opencode --help
+```
+
+Playwright and its matching Chromium headless shell are installed globally.
+Chromium supports headless interaction, screenshots and tracing; Backlog.md
+exposes MCP over stdio:
+
+```bash
+docker run --rm ghcr.io/nsenica/agents-image:latest playwright --version
+docker run --rm -it -v "$(pwd):/workspace" -w /workspace \
+  ghcr.io/nsenica/agents-image:latest backlog mcp start
 ```
 
 ### Install additional npm packages
@@ -69,7 +97,7 @@ docker run -it ghcr.io/chmouel/agents-image:latest opencode --help
 The image includes Node.js, so you can install additional npm packages globally:
 
 ```bash
-docker run -it ghcr.io/chmouel/agents-image:latest bash
+docker run -it ghcr.io/nsenica/agents-image:latest bash
 # Inside container:
 npm install -g <package-name>
 ```
@@ -77,30 +105,31 @@ npm install -g <package-name>
 ## Build Locally
 
 ```bash
-docker build -t agents-image .
+make ubuntu
 ```
 
-For multi-architecture builds:
+Run the offline smoke checks as the image's default non-root user:
 
 ```bash
-docker buildx build --platform linux/amd64,linux/arm64 -t agents-image .
+make smoke
 ```
+
+The Ubuntu Dockerfile discovers current stable releases during the build.
 
 ## Automated Builds
 
 This image is automatically built and pushed to GitHub Container Registry:
 
 - **Daily**: Every day at 2 AM UTC
-- **On push**: When changes are pushed to the main branch
-- **On PR**: For testing (not pushed to registry)
 - **Manual**: Via GitHub Actions workflow dispatch
+
+The workflow builds one Ubuntu AMD64 image, runs offline non-root smoke checks
+and extracts tool versions from that same local image before publishing it.
+The UBI Dockerfile remains available but is not part of active builds.
 
 ## Architecture Support
 
 - `linux/amd64` (x86_64)
-- `linux/arm64` (ARM 64-bit)
-  - **Compatible with Apple Silicon** (M1, M2, M3, M4 Macs)
-  - Native ARM64 performance (not emulated)
 
 ## Image Size Optimization
 
@@ -108,11 +137,10 @@ The Dockerfile uses multi-stage builds to minimize the final image size while ke
 
 ## Base Image
 
-Built on **Ubuntu 24.04 LTS** for:
+Built on **Ubuntu rolling** for:
 
-- Official multi-architecture support (AMD64 + ARM64)
-- Long-term stability and security updates
-- Reliable Node.js packages via NodeSource
+- A current package base for the daily rebuilt toolchain
+- Current Ubuntu development packages and runtime dependencies
 
 ## User Configuration
 
@@ -126,9 +154,12 @@ The container runs as a non-root user for better security:
 
 ```bash
 # Mount your project directory with correct permissions
-docker run -it -v $(pwd):/workspace ghcr.io/chmouel/agents-image:latest
+docker run -it -v $(pwd):/workspace ghcr.io/nsenica/agents-image:latest
 ```
 
-## License
+## License and third-party software
 
-[Apache License 2.0](./LICENSE)
+Repository contributions are licensed under the [Apache License 2.0](./LICENSE).
+Third-party packages retain their own licenses and notices alongside their
+package files or under `/usr/share/licenses`. See [NOTICE](./NOTICE) for
+upstream attribution and outstanding redistribution considerations.
