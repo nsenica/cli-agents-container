@@ -11,7 +11,7 @@ on:
 
 concurrency:
   group: build-and-push
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 env:
   REGISTRY: ghcr.io
@@ -19,6 +19,7 @@ env:
 
 jobs:
   build-and-push:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
 
     permissions:
@@ -27,23 +28,21 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@v4.4.1
 
       - name: Extract metadata (tags, labels)
         id: meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=raw,value=latest,enable={{is_default_branch}}
-            type=sha,prefix={{branch}}-
-            type=ref,event=pr
+            type=raw,value=latest
 
       - name: Build local Ubuntu AMD64 image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@v7.4.0
         with:
           context: .
           file: Dockerfile
@@ -145,22 +144,18 @@ jobs:
           ' README.md > README.md.tmp && mv README.md.tmp README.md
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@v4.8.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Publish the tested image
+        id: publish
         env:
-          IMAGE_TAGS: ${{ steps.meta.outputs.tags }}
+          PACKAGE_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           LOCAL_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:tested-${{ github.run_id }}-${{ github.run_attempt }}
-        run: |
-          while IFS= read -r tag; do
-            [[ -n "$tag" ]] || continue
-            docker tag "$LOCAL_IMAGE" "$tag"
-            docker push "$tag"
-          done <<< "$IMAGE_TAGS"
+        run: bash scripts/publish-image.sh publish "$PACKAGE_IMAGE" "$LOCAL_IMAGE"
 
       - name: Commit generated versions
         run: |
@@ -171,3 +166,12 @@ jobs:
             git commit -m "chore: update version.json"
             git push
           fi
+
+      - name: Prune obsolete GHCR versions
+        if: steps.publish.outputs.previous != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          LATEST_DIGEST: ${{ steps.publish.outputs.latest }}
+          PREVIOUS_DIGEST: ${{ steps.publish.outputs.previous }}
+        run: bash scripts/publish-image.sh prune "$PACKAGE_IMAGE" "$LATEST_DIGEST" "$PREVIOUS_DIGEST"
