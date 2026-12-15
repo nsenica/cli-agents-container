@@ -1,64 +1,22 @@
-# CLAUDE.md
+# Repository Guide
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This repository builds one Ubuntu AMD64 development image with AI coding
+assistants, development utilities, Go, Python, uv, Ruff, Backlog.md and
+Playwright with its matching headless Chromium.
 
-## Repository Purpose
-
-Automated daily-built Docker images (Ubuntu rolling and UBI 9) with four AI coding assistants and Kubernetes/Tekton debugging tools pre-installed:
-- `@openai/codex` and `@google/gemini-cli` — installed via npm globally
-- `claude` — installed via official `https://claude.ai/install.sh` script
-- `opencode` — installed from GitHub release binary (anomalyco/opencode)
-- `kubectl`, `stern` — Kubernetes CLI tools for cluster debugging
-
-Published to `ghcr.io/chmouel/agents-image` (`:latest` for Ubuntu, `:latest-ubi` for UBI 9) via GitHub Actions.
-
-## Architecture
-
-Two Dockerfiles share the same multi-stage structure (`builder` + runtime):
-
-- **`Dockerfile`** (Ubuntu rolling): uses `apt-get` for system packages; ripgrep, fd-find, and shellcheck come from Ubuntu repos
-- **`Dockerfile.ubi`** (UBI 9): uses `dnf` for system packages; ripgrep, fd, and shellcheck are downloaded from GitHub releases since they are not in UBI repos
-
-Both install Node.js 20.19.1 from official binary tarballs to handle `linux/amd64` and `linux/arm64` via `TARGETARCH`. All other tools (ast-grep, yq, glab, kubectl, stern, opencode) are fetched from GitHub/GitLab releases identically in both variants.
-
-## User Configuration
-
-- **User**: `aiuser` (UID/GID 1000:1000)
-- **Home directory**: `/user` (not `/home/aiuser`)
-- **Shell**: `/bin/bash`
-- **Notes**: The `ubuntu` user is removed from the Ubuntu base image to avoid conflicts (not needed for UBI). UID/GID 1000 ensures predictable file permissions when mounting volumes.
-
-## Key Build Commands
+## Build and smoke test
 
 ```bash
-# Local single-arch build (Ubuntu)
-docker build -t agents-image .
-
-# Local single-arch build (UBI 9)
-docker build -f Dockerfile.ubi -t agents-image:ubi .
-
-# Local multi-arch build (requires buildx)
-docker buildx build --platform linux/amd64,linux/arm64 -t agents-image .
-docker buildx build --platform linux/amd64,linux/arm64 -f Dockerfile.ubi -t agents-image:ubi .
+make ubuntu
+make smoke
 ```
 
-## Triggering and Monitoring the CI Workflow
+`Dockerfile` installs the AI CLIs and base utilities. `scripts/install-addons.sh`
+installs the additional development and browser tooling. The daily GitHub Actions
+workflow builds and tests the local image, extracts versions from that tested
+image, compares it with the published image, and only publishes meaningful
+changes to the private GHCR package.
 
-Use the helper script (requires `gh` CLI authenticated):
-
-```bash
-# Trigger and tail the workflow
-./run-and-tail-workflow.sh
-
-# Trigger with debug mode enabled
-./run-and-tail-workflow.sh -d
-```
-
-The script triggers `.github/workflows/build-docker.yml`, waits for the run to appear, then watches it with `gh run watch`. On failure it dumps logs automatically.
-
-## Version Pinning
-
-- Node.js version is hardcoded in both `Dockerfile` and `Dockerfile.ubi` (`NODE_VERSION="20.19.1"`) in **both** the builder and runtime stages — update all four locations when bumping.
-- OpenCode version is resolved dynamically at build time via the GitHub API (`/repos/anomalyco/opencode/releases/latest`) — no version to maintain.
-- All tool installs (npm, claude install.sh, opencode) are cache-busted on every CI run via `ARG CACHEBUST` (set to `github.run_id` in the workflow), while the Node.js download layer remains cached.
-- CI uses a matrix strategy to build both Ubuntu and UBI variants; GHA caches are scoped per variant to avoid conflicts.
+The image runs as `aiuser` (UID/GID 1000) with `/user` as its home directory.
+`tests/smoke.sh` exercises the installed commands, licenses, Python tooling,
+Backlog.md and offline headless Chromium rendering.

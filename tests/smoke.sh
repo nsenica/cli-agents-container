@@ -90,5 +90,46 @@ const { chromium } = require('playwright');
 });
 JS
 
+node - <<'JS'
+const { createRequire } = require('module');
+const geminiRequire = createRequire('/usr/local/lib/node_modules/@google/gemini-cli/package.json');
+const keytar = geminiRequire('@github/keytar');
+let nodePty;
+for (const name of ['node-pty', '@lydell/node-pty']) {
+  try {
+    nodePty = geminiRequire(name);
+    break;
+  } catch (error) {
+    if (error.code !== 'MODULE_NOT_FOUND') throw error;
+  }
+}
+if (typeof keytar.getPassword !== 'function') throw new Error('keytar native module is unavailable');
+if (typeof nodePty?.spawn !== 'function') throw new Error('node-pty native module is unavailable');
+console.log('Allowed keytar and node-pty native modules loaded');
+JS
+
+npm_policy_dir="$project_dir/npm-policy"
+mkdir -p "$npm_policy_dir/root" "$npm_policy_dir/probe"
+cat > "$npm_policy_dir/probe/package.json" <<'JSON'
+{"name":"npm-policy-probe-denied","version":"1.0.0","scripts":{"install":"node -e \"require('fs').writeFileSync(process.env.NPM_POLICY_MARKER, 'ran')\""}}
+JSON
+cat > "$npm_policy_dir/root/package.json" <<JSON
+{"name":"npm-policy-probe-root","version":"1.0.0","dependencies":{"npm-policy-probe-denied":"file:$npm_policy_dir/probe"}}
+JSON
+cat > "$npm_policy_dir/npmrc" <<'NPMRC'
+allow-scripts=@github/keytar@7.10.6,node-pty@1.0.0
+strict-allow-scripts=true
+NPMRC
+if NPM_CONFIG_USERCONFIG="$npm_policy_dir/npmrc" \
+    NPM_POLICY_MARKER="$npm_policy_dir/marker" \
+    npm install --prefix "$npm_policy_dir/root" --no-audit --no-fund \
+    > "$npm_policy_dir/npm.log" 2>&1; then
+	fail "an unapproved npm lifecycle script was accepted"
+fi
+rg -q 'ESTRICTALLOWSCRIPTS' "$npm_policy_dir/npm.log" || \
+	fail "npm installation failed for a reason other than the lifecycle-script policy"
+[[ ! -e "$npm_policy_dir/marker" ]] || fail "unapproved npm lifecycle script ran"
+echo "Unapproved npm lifecycle script rejected"
+
 rm -rf "$project_dir"
 echo "Smoke checks passed as $(id -un)"

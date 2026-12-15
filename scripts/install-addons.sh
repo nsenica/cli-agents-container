@@ -8,6 +8,9 @@ export GOPATH=/go
 export PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
 export PATH="/usr/local/go/bin:/opt/python/bin:/user/.local/bin:${PATH}"
 
+tmp_dir=$(mktemp -d)
+trap 'rm -rf "$tmp_dir"' EXIT
+
 apt-get update
 apt-get install -y --no-install-recommends \
 	libnss3 \
@@ -31,29 +34,38 @@ apt-get install -y --no-install-recommends \
 apt-get clean
 rm -rf /var/lib/apt/lists/*
 
-GO_VERSION=$(curl -fsSL 'https://go.dev/dl/?mode=json' | jq -r 'map(select(.stable == true))[0].version')
-curl -fsSL "https://go.dev/dl/${GO_VERSION}.linux-amd64.tar.gz" | tar -xz -C /usr/local
+GO_RELEASES=$(curl -fsSL 'https://go.dev/dl/?mode=json')
+GO_VERSION=$(jq -er '[.[] | select(.stable == true)][0].version' <<<"$GO_RELEASES")
+GO_ARCHIVE="${GO_VERSION}.linux-amd64.tar.gz"
+GO_SHA=$(jq -er --arg version "$GO_VERSION" --arg file "$GO_ARCHIVE" \
+	'[.[] | select(.version == $version) | .files[] | select(.filename == $file)][0].sha256 | select(test("^[0-9a-f]{64}$"))' \
+	<<<"$GO_RELEASES")
+curl -fsSL "https://go.dev/dl/${GO_ARCHIVE}" -o "$tmp_dir/$GO_ARCHIVE"
+printf '%s  %s\n' "$GO_SHA" "$tmp_dir/$GO_ARCHIVE" | sha256sum --check --status
+tar -xzf "$tmp_dir/$GO_ARCHIVE" -C /usr/local
 mkdir -p /go
 
 PYTHON_RELEASE=$(curl -fsSL 'https://api.github.com/repos/astral-sh/python-build-standalone/releases/latest')
-PYTHON_TAG=$(jq -r '.tag_name' <<<"$PYTHON_RELEASE")
-PYTHON_ASSET=$(jq -r '.assets[].name | select(test("^cpython-[0-9]+\\.[0-9]+\\.[0-9]+\\+[0-9]+-x86_64-unknown-linux-gnu-install_only_stripped\\.tar\\.gz$"))' <<<"$PYTHON_RELEASE" | sort -V | tail -1)
-test -n "$PYTHON_TAG" && test -n "$PYTHON_ASSET"
+PYTHON_TAG=$(jq -er '.tag_name' <<<"$PYTHON_RELEASE")
+PYTHON_ASSET=$(jq -r '.assets[].name | select(test("^cpython-[0-9]+\\.[0-9]+\\.[0-9]+\\+[0-9]+-x86_64-unknown-linux-gnu-install_only_stripped\\.tar\\.gz$"))' \
+	<<<"$PYTHON_RELEASE" | sort -V | tail -1)
+test -n "$PYTHON_ASSET"
+bash /tmp/download-github-release-asset.sh astral-sh/python-build-standalone \
+	"$PYTHON_ASSET" "$tmp_dir/$PYTHON_ASSET" "$PYTHON_TAG" >/dev/null
 mkdir -p /opt/python
-curl -fsSL "https://github.com/astral-sh/python-build-standalone/releases/download/${PYTHON_TAG}/${PYTHON_ASSET}" | \
-	tar -xzf - -C /opt/python --strip-components=1
+tar -xzf "$tmp_dir/$PYTHON_ASSET" -C /opt/python --strip-components=1
 mkdir -p /usr/share/licenses/third-party/python-build-standalone
 curl -fsSL "https://raw.githubusercontent.com/astral-sh/python-build-standalone/${PYTHON_TAG}/LICENSE" \
 	-o /usr/share/licenses/third-party/python-build-standalone/LICENSE
 curl -fsSL "https://raw.githubusercontent.com/astral-sh/python-build-standalone/${PYTHON_TAG}/LICENSE.cpython.txt" \
 	-o /usr/share/licenses/third-party/python-build-standalone/LICENSE.cpython.txt
 
-UV_TAG=$(curl -fsSL 'https://api.github.com/repos/astral-sh/uv/releases/latest' | jq -r '.tag_name')
-RUFF_TAG=$(curl -fsSL 'https://api.github.com/repos/astral-sh/ruff/releases/latest' | jq -r '.tag_name')
-curl -fsSL "https://github.com/astral-sh/uv/releases/download/${UV_TAG}/uv-x86_64-unknown-linux-gnu.tar.gz" | \
-	tar -xz --strip-components=1 -C /usr/local/bin uv-x86_64-unknown-linux-gnu/uv
-curl -fsSL "https://github.com/astral-sh/ruff/releases/download/${RUFF_TAG}/ruff-x86_64-unknown-linux-gnu.tar.gz" | \
-	tar -xz --strip-components=1 -C /usr/local/bin ruff-x86_64-unknown-linux-gnu/ruff
+UV_TAG=$(bash /tmp/download-github-release-asset.sh astral-sh/uv \
+	uv-x86_64-unknown-linux-gnu.tar.gz "$tmp_dir/uv.tar.gz")
+tar -xzf "$tmp_dir/uv.tar.gz" --strip-components=1 -C /usr/local/bin uv-x86_64-unknown-linux-gnu/uv
+RUFF_TAG=$(bash /tmp/download-github-release-asset.sh astral-sh/ruff \
+	ruff-x86_64-unknown-linux-gnu.tar.gz "$tmp_dir/ruff.tar.gz")
+tar -xzf "$tmp_dir/ruff.tar.gz" --strip-components=1 -C /usr/local/bin ruff-x86_64-unknown-linux-gnu/ruff
 chmod +x /usr/local/bin/uv /usr/local/bin/ruff
 mkdir -p /usr/share/licenses/uv /usr/share/licenses/ruff
 curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/${UV_TAG}/LICENSE-APACHE" \
@@ -77,10 +89,3 @@ curl -fsSL "https://raw.githubusercontent.com/openai/codex/rust-v${CODEX_VERSION
 chromium_license=$(find /ms-playwright -name 'LICENSE.headless_shell' -print -quit)
 test -n "$chromium_license"
 cp "$chromium_license" /usr/share/licenses/third-party/chromium/LICENSE
-
-go version
-python3 --version
-uv --version
-ruff --version
-backlog --version
-playwright --version

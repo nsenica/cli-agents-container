@@ -125,7 +125,6 @@ This image is automatically built and pushed to GitHub Container Registry:
 
 The workflow builds one Ubuntu AMD64 image, runs offline non-root smoke checks
 and extracts tool versions from that same local image before publishing it.
-The UBI Dockerfile remains available but is not part of active builds.
 
 ## Architecture Support
 
