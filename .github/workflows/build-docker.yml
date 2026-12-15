@@ -113,23 +113,30 @@ jobs:
           LOCAL_IMAGE: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:tested-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           if docker pull --platform linux/amd64 "$PACKAGE_IMAGE:latest"; then
-            bash scripts/publish-image.sh compare \
-              "$PACKAGE_IMAGE" "$LOCAL_IMAGE" \
-              "$RUNNER_TEMP/candidate-versions.json" "$GITHUB_WORKSPACE/version.json"
+            if bash scripts/extract-tool-versions.sh "$PACKAGE_IMAGE:latest" > "$RUNNER_TEMP/published-versions.json" && \
+              jq -e 'has("node") and has("codex") and has("claude") and has("gemini") and has("opencode") and has("copilot") and has("sg") and has("yq") and has("gh") and has("glab") and has("kubectl") and has("stern") and has("rg") and has("fd") and has("jq") and has("shellcheck") and has("go") and has("python") and has("uv") and has("ruff") and has("backlog") and has("playwright") and has("chromium") and all(.[]; type == "string" and length > 0)' \
+                "$RUNNER_TEMP/published-versions.json" >/dev/null; then
+              bash scripts/publish-image.sh compare \
+                "$PACKAGE_IMAGE" "$LOCAL_IMAGE" \
+                "$RUNNER_TEMP/candidate-versions.json" "$RUNNER_TEMP/published-versions.json"
+            else
+              echo "Could not extract published latest versions; publishing conservatively."
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "Could not inspect published latest; publishing conservatively."
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Update version.json
-        if: steps.compare.outputs.changed == 'true'
+      - name: Reconcile generated version metadata
+        id: metadata
         run: |
-          jq --arg ts "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
-            '{updated: $ts} + .' "$RUNNER_TEMP/candidate-versions.json" > version.json
-
-      - name: Update README versions table
-        if: steps.compare.outputs.changed == 'true'
-        run: |
+          if ! jq -e --slurpfile candidate "$RUNNER_TEMP/candidate-versions.json" \
+            'type == "object" and (.updated | type == "string") and (del(.updated) == $candidate[0])' \
+            version.json >/dev/null 2>&1; then
+            jq --arg ts "$(date -u +"%Y-%m-%dT%H:%M:%SZ")" \
+              '{updated: $ts} + .' "$RUNNER_TEMP/candidate-versions.json" > version.json
+          fi
           TABLE=$(jq -r '
             "| Tool | Version |",
             "|------|---------|",
@@ -141,6 +148,13 @@ jobs:
             /<!-- versions-end -->/ { skip=0 }
             !skip { print }
           ' README.md > README.md.tmp && mv README.md.tmp README.md
+          if git diff --quiet -- version.json README.md; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "Generated metadata is current."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "Generated metadata reconciled with the tested image."
+          fi
 
       - name: Publish the tested image
         id: publish
@@ -151,7 +165,7 @@ jobs:
         run: bash scripts/publish-image.sh publish "$PACKAGE_IMAGE" "$LOCAL_IMAGE"
 
       - name: Commit generated versions
-        if: steps.compare.outputs.changed == 'true'
+        if: steps.metadata.outputs.changed == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
