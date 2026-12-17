@@ -43,13 +43,13 @@ Automated daily builds of an Ubuntu-based Docker image with popular AI coding as
 | shellcheck | 0.11.0 |
 | go | 1.27.5 |
 | python | 3.15.3 |
-| uv | 0.13.15 |
+| uv | 0.13.16 |
 | ruff | 0.17.7 |
 | backlog | 1.57.4 |
 | playwright | 1.66.0 |
 | chromium | 160.0.8195.19 |
 
-_Last updated: 2026-12-15T22:55:09Z_
+_Last updated: 2026-12-16T13:12:06Z_
 <!-- versions-end -->
 
 ## Usage
