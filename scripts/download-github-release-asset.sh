@@ -14,14 +14,28 @@ if [[ -z "$tag" ]]; then
 else
   release=$(curl -fsSL "https://api.github.com/repos/$repo/releases/tags/$tag")
 fi
-digest=$(jq -er --arg asset "$asset" '
-  [.assets[] | select(.name == $asset) | .digest] |
-  if length == 1 and (.[0] | type == "string" and test("^sha256:[0-9a-f]{64}$")) then
-    .[0][7:]
-  else
-    error("release asset SHA-256 digest unavailable")
-  end
-' <<<"$release")
+
+asset_count=$(jq -er --arg asset "$asset" \
+  '[.assets[]? | select(.name == $asset)] | length' <<<"$release")
+if [[ "$asset_count" -eq 0 ]]; then
+  echo "Release asset '$asset' not found in $repo@$tag" >&2
+  exit 1
+elif [[ "$asset_count" -gt 1 ]]; then
+  echo "Multiple release assets named '$asset' found in $repo@$tag" >&2
+  exit 1
+fi
+
+asset_json=$(jq -c --arg asset "$asset" \
+  '[.assets[] | select(.name == $asset)][0]' <<<"$release")
+if ! jq -e 'has("digest") and .digest != null' <<<"$asset_json" >/dev/null; then
+  echo "SHA-256 checksum missing for release asset $repo@$tag/$asset" >&2
+  exit 1
+fi
+if ! digest=$(jq -er '.digest | select(type == "string" and test("^sha256:[0-9a-f]{64}$")) | .[7:]' \
+    <<<"$asset_json"); then
+  echo "SHA-256 checksum invalid for release asset $repo@$tag/$asset (expected sha256:<64 lowercase hex characters>)" >&2
+  exit 1
+fi
 
 curl -fsSL "https://github.com/$repo/releases/download/$tag/$asset" -o "$destination"
 if ! printf '%s  %s\n' "$digest" "$destination" | sha256sum --check --status; then

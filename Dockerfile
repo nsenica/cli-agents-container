@@ -158,8 +158,13 @@ RUN CLAUDE_VERSION=$(curl -fsSL https://downloads.claude.ai/claude-code-releases
         /tmp/claude-signature.status /tmp/claude-signature.log /tmp/claude-code
 
 # Install OpenCode from GitHub releases.
-RUN OPENCODE_TAG=$(bash /tmp/download-github-release-asset.sh anomalyco/opencode \
-        opencode-linux-x64.tar.gz /tmp/opencode.tar.gz) && \
+RUN OPENCODE_TAG=$(curl -fsSL "https://api.github.com/repos/anomalyco/opencode/releases?per_page=100" | \
+        jq -er 'first(.[] | select(.draft == false and .prerelease == false) | \
+            select(any(.assets[]?; .name == "opencode-linux-x64.tar.gz")) | \
+            .tag_name | select(type == "string" and length > 0)) // \
+            error("no stable OpenCode CLI release with the required asset found")') && \
+    bash /tmp/download-github-release-asset.sh anomalyco/opencode \
+        opencode-linux-x64.tar.gz /tmp/opencode.tar.gz "$OPENCODE_TAG" >/dev/null && \
     tar -xz -C /usr/local/bin -f /tmp/opencode.tar.gz && \
     rm /tmp/opencode.tar.gz && \
     chmod +x /usr/local/bin/opencode && \
