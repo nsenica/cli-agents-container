@@ -28,14 +28,14 @@ Automated daily builds of an Ubuntu-based Docker image with popular AI coding as
 | codex | 0.178.0 |
 | claude | 2.1.345 |
 | gemini | 0.74.0 |
-| opencode | 2.5.1 |
-| copilot | 1.0.127 |
+| opencode | 2.6.1 |
+| copilot | 1.0.128 |
 | paco | 0.3.0 |
 | sg | 0.51.4 |
 | yq | 4.55.1 |
-| gh | 2.107.0 |
+| gh | 2.108.0 |
 | glab | 1.140.0 |
-| kubectl | 1.37.4 |
+| kubectl | 1.38.0 |
 | stern | 1.35.0 |
 | rg | 15.2.0 |
 | fd | 10.4.2 |
@@ -43,13 +43,13 @@ Automated daily builds of an Ubuntu-based Docker image with popular AI coding as
 | shellcheck | 0.11.0 |
 | go | 1.27.5 |
 | python | 3.15.3 |
-| uv | 0.13.16 |
-| ruff | 0.17.7 |
+| uv | 0.13.17 |
+| ruff | 0.17.8 |
 | backlog | 1.57.4 |
 | playwright | 1.66.0 |
 | chromium | 160.0.8195.19 |
 
-_Last updated: 2026-12-16T13:12:06Z_
+_Last updated: 2026-12-17T20:37:01Z_
 <!-- versions-end -->
 
 ## Usage
