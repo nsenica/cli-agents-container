@@ -25,10 +25,10 @@ Automated daily builds of an Ubuntu-based Docker image with popular AI coding as
 | Tool | Version |
 |------|---------|
 | node | 24.24.0 |
-| codex | 0.178.0 |
+| codex | 0.179.0 |
 | claude | 2.1.345 |
-| gemini | 0.74.0 |
-| opencode | 2.6.1 |
+| gemini | 0.74.1 |
+| opencode | 2.6.3 |
 | copilot | 1.0.128 |
 | paco | 0.3.0 |
 | sg | 0.51.4 |
@@ -43,13 +43,13 @@ Automated daily builds of an Ubuntu-based Docker image with popular AI coding as
 | shellcheck | 0.11.0 |
 | go | 1.27.5 |
 | python | 3.15.3 |
-| uv | 0.13.17 |
+| uv | 0.14.0 |
 | ruff | 0.17.8 |
 | backlog | 1.57.4 |
-| playwright | 1.66.0 |
-| chromium | 160.0.8195.19 |
+| playwright | 1.66.1 |
+| chromium | 161.0.8219.4 |
 
-_Last updated: 2026-12-17T20:37:01Z_
+_Last updated: 2026-12-18T07:47:53Z_
 <!-- versions-end -->
 
 ## Usage
