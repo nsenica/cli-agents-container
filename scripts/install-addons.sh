@@ -75,7 +75,8 @@ curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/${UV_TAG}/LICENSE-MIT
 curl -fsSL "https://raw.githubusercontent.com/astral-sh/ruff/${RUFF_TAG}/LICENSE" \
 	-o /usr/share/licenses/ruff/LICENSE
 
-npm install -g backlog.md playwright
+# Temporary compatibility pin; change only after explicit upgrade approval.
+npm install -g backlog.md@1.57.4 playwright
 npm cache clean --force
 playwright install --only-shell chromium
 find /ms-playwright -mindepth 1 -maxdepth 1 -type d -name 'ffmpeg-*' -exec rm -rf {} +

@@ -49,6 +49,10 @@ for tool in node codex claude gemini opencode copilot paco sg ast-grep yq gh gla
 	[[ -n "$output" ]] || fail "$tool returned no version output"
 done
 
+backlog_version=$(node -p 'require(process.argv[1]).version' "$(npm root -g)/backlog.md/package.json") || \
+	fail "cannot read installed Backlog.md version"
+[[ "$backlog_version" == "1.57.4" ]] || fail "expected Backlog.md 1.57.4, got $backlog_version"
+
 python3 -c 'import sys; assert sys.implementation.name == "cpython"; print("CPython startup ok")'
 uv run --offline --no-project --python "$(command -v python3)" python -c 'print("uv Python startup ok")'
 printf 'print("ruff smoke")\n' | ruff check --stdin-filename smoke.py -
