@@ -26,10 +26,10 @@ Automated daily builds of an Ubuntu-based Docker image with popular AI coding as
 |------|---------|
 | node | 24.24.0 |
 | codex | 0.179.0 |
-| claude | 2.1.345 |
+| claude | 2.1.352 |
 | gemini | 0.74.1 |
-| opencode | 2.6.3 |
-| copilot | 1.0.128 |
+| opencode | 2.6.4 |
+| copilot | 1.0.129 |
 | paco | 0.3.0 |
 | sg | 0.51.4 |
 | yq | 4.55.1 |
@@ -49,7 +49,7 @@ Automated daily builds of an Ubuntu-based Docker image with popular AI coding as
 | playwright | 1.66.1 |
 | chromium | 161.0.8219.4 |
 
-_Last updated: 2026-12-18T07:47:53Z_
+_Last updated: 2026-12-19T08:53:40Z_
 <!-- versions-end -->
 
 ## Usage
