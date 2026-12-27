@@ -28,6 +28,7 @@ for license_file in \
 	/usr/share/licenses/third-party/stern/LICENSE \
 	/usr/share/licenses/third-party/opencode/LICENSE \
 	/usr/share/licenses/third-party/paco/LICENSE \
+	/usr/share/licenses/third-party/backlog/LICENSE \
 	/usr/share/licenses/third-party/chromium/LICENSE \
 	/usr/share/licenses/third-party/python-build-standalone/LICENSE \
 	/usr/share/licenses/third-party/python-build-standalone/LICENSE.cpython.txt; do
@@ -49,9 +50,7 @@ for tool in node codex claude gemini opencode copilot paco sg ast-grep yq gh gla
 	[[ -n "$output" ]] || fail "$tool returned no version output"
 done
 
-backlog_version=$(node -p 'require(process.argv[1]).version' "$(npm root -g)/backlog.md/package.json") || \
-	fail "cannot read installed Backlog.md version"
-[[ "$backlog_version" == "1.57.4" ]] || fail "expected Backlog.md 1.57.4, got $backlog_version"
+[[ "$(backlog --version)" == "2.1.0" ]] || fail "expected Backlog.md 2.1.0"
 
 python3 -c 'import sys; assert sys.implementation.name == "cpython"; print("CPython startup ok")'
 uv run --offline --no-project --python "$(command -v python3)" python -c 'print("uv Python startup ok")'
@@ -61,7 +60,10 @@ font=$(fc-match --format='%{family}\n' 'Liberation Sans')
 [[ "$font" == *"Liberation Sans"* ]] || fail "Liberation Sans is unavailable: $font"
 
 project_dir=$(mktemp -d)
-(cd "$project_dir" && backlog init 'Container smoke test' --no-git >/dev/null)
+(cd "$project_dir" && backlog init 'Container smoke test' --defaults --no-git >/dev/null)
+(cd "$project_dir" && backlog task list --json) | \
+	jq -e '.schemaVersion == 3 and .kind == "task-list" and .tasks == []' >/dev/null || \
+	fail "expected Backlog schema 3 and an empty task list"
 
 NODE_PATH="$(npm root -g)" node - "$project_dir" <<'JS'
 const fs = require('fs');

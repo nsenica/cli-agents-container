@@ -15,7 +15,7 @@ Automated daily builds of an Ubuntu-based Docker image with popular AI coding as
 - **CPython** - latest stable Python 3 interpreter
 - **uv** - Python package and project manager
 - **Ruff** - Python linter and formatter
-- **Backlog.md** - local-first task CLI and stdio MCP server
+- **Backlog.md** - local-first task CLI
 - **Playwright** - browser automation library with its matching Chromium build
 - **GitHub CLI, GitLab CLI, kubectl, stern, yq, ast-grep, ripgrep, fd, jq, make and ShellCheck** - general development and repository utilities
 
@@ -83,13 +83,14 @@ docker run -it ghcr.io/nsenica/agents-image:latest opencode --help
 ```
 
 Playwright and its matching Chromium headless shell are installed globally.
-Chromium supports headless interaction, screenshots and tracing; Backlog.md
-exposes MCP over stdio:
+Chromium supports headless interaction, screenshots and tracing. Backlog.md
+2.1 uses its CLI for task and document operations. This example initializes
+a disposable project inside the container.
 
 ```bash
 docker run --rm ghcr.io/nsenica/agents-image:latest playwright --version
-docker run --rm -it -v "$(pwd):/workspace" -w /workspace \
-  ghcr.io/nsenica/agents-image:latest backlog mcp start
+docker run --rm ghcr.io/nsenica/agents-image:latest bash -c \
+  'project=$(mktemp -d) && cd "$project" && backlog init "Disposable project" --defaults --no-git && backlog task list --json'
 ```
 
 ### Install additional npm packages
