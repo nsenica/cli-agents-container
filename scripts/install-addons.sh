@@ -75,16 +75,23 @@ curl -fsSL "https://raw.githubusercontent.com/astral-sh/uv/${UV_TAG}/LICENSE-MIT
 curl -fsSL "https://raw.githubusercontent.com/astral-sh/ruff/${RUFF_TAG}/LICENSE" \
 	-o /usr/share/licenses/ruff/LICENSE
 
-# Install the pinned Backlog.md CLI from its verified upstream release asset.
-bash /tmp/download-github-release-asset.sh MrLesk/Backlog.md \
-	backlog-bun-linux-x64 "$tmp_dir/backlog" v2.1.0 >/dev/null
-install -m 0755 "$tmp_dir/backlog" /usr/local/bin/backlog
-test "$(backlog --version)" = 2.1.0
+# Install the official Backlog.md CLI using its compatible 2.x release range.
+npm install -g 'backlog.md@^2.1.1' playwright
+backlog_version=$(backlog --version)
+if [[ ! "$backlog_version" =~ ^2\.([0-9]+)\.([0-9]+)$ ]]; then
+	echo "Backlog.md version $backlog_version is outside the supported range >=2.1.1 <3.0.0" >&2
+	exit 1
+fi
+backlog_minor=$((10#${BASH_REMATCH[1]}))
+backlog_patch=$((10#${BASH_REMATCH[2]}))
+if ((backlog_minor < 1 || (backlog_minor == 1 && backlog_patch < 1))); then
+	echo "Backlog.md version $backlog_version is outside the supported range >=2.1.1 <3.0.0" >&2
+	exit 1
+fi
+echo "Installed compatible Backlog.md $backlog_version"
 mkdir -p /usr/share/licenses/third-party/backlog
-curl -fsSL https://raw.githubusercontent.com/MrLesk/Backlog.md/v2.1.0/LICENSE \
-	-o /usr/share/licenses/third-party/backlog/LICENSE
+install -m 0644 "$(npm root -g)/backlog.md/LICENSE" /usr/share/licenses/third-party/backlog/LICENSE
 
-npm install -g playwright
 npm cache clean --force
 playwright install --only-shell chromium
 find /ms-playwright -mindepth 1 -maxdepth 1 -type d -name 'ffmpeg-*' -exec rm -rf {} +

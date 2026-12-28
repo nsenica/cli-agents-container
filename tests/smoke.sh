@@ -50,7 +50,16 @@ for tool in node codex claude gemini opencode copilot paco sg ast-grep yq gh gla
 	[[ -n "$output" ]] || fail "$tool returned no version output"
 done
 
-[[ "$(backlog --version)" == "2.1.0" ]] || fail "expected Backlog.md 2.1.0"
+backlog_version=$(backlog --version) || fail "cannot read Backlog.md version"
+if [[ ! "$backlog_version" =~ ^2\.([0-9]+)\.([0-9]+)$ ]]; then
+	fail "expected Backlog.md >=2.1.1 <3.0.0, got $backlog_version"
+fi
+backlog_minor=$((10#${BASH_REMATCH[1]}))
+backlog_patch=$((10#${BASH_REMATCH[2]}))
+if ((backlog_minor < 1 || (backlog_minor == 1 && backlog_patch < 1))); then
+	fail "expected Backlog.md >=2.1.1 <3.0.0, got $backlog_version"
+fi
+echo "Backlog.md $backlog_version is within >=2.1.1 <3.0.0"
 
 python3 -c 'import sys; assert sys.implementation.name == "cpython"; print("CPython startup ok")'
 uv run --offline --no-project --python "$(command -v python3)" python -c 'print("uv Python startup ok")'

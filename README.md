@@ -84,7 +84,7 @@ docker run -it ghcr.io/nsenica/agents-image:latest opencode --help
 
 Playwright and its matching Chromium headless shell are installed globally.
 Chromium supports headless interaction, screenshots and tracing. Backlog.md
-2.1 uses its CLI for task and document operations. This example initializes
+2.x uses its CLI for task and document operations. This example initializes
 a disposable project inside the container.
 
 ```bash
