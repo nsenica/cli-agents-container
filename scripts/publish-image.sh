@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copyright 2026 nsenica. Licensed under Apache-2.0; see ../LICENSE.
-# Downstream additions by nsenica, 2026-12-14: retain two verified image versions.
+# Downstream additions by nsenica, 2026-12-14: retain verified image versions and rollback references.
 set -euo pipefail
 
 mode=${1:?Usage: publish-image.sh compare IMAGE TESTED_IMAGE CANDIDATE_VERSIONS PREVIOUS_VERSIONS, publish IMAGE TESTED_IMAGE, or prune IMAGE LATEST PREVIOUS}
@@ -8,6 +8,7 @@ image=${2:?Registry image is required}
 owner=${GITHUB_REPOSITORY_OWNER:?GITHUB_REPOSITORY_OWNER is required}
 [[ "$image" == "ghcr.io/$owner/agents-image" ]] || { echo "Unexpected package: $image" >&2; exit 1; }
 digest_pattern='^sha256:[0-9a-f]{64}$'
+retained_tag_pattern='^backlog-[0-9]+\.[0-9]+\.[0-9]+-(qualified|rollback)-[0-9a-f]{7,40}$'
 
 resolve_tag() {
   local tag=$1 digest
@@ -165,7 +166,8 @@ prune() {
   # The package API can lag the registry after a tag moves.
   for attempt in {1..5}; do
     if ids=$(gh api --paginate --slurp "$endpoint?per_page=100" | jq -r \
-      --arg latest "$latest" --arg previous "$previous" --argjson keep "$keep" '
+      --arg latest "$latest" --arg previous "$previous" --arg retained_tag_pattern "$retained_tag_pattern" \
+      --argjson keep "$keep" '
       add |
       if type != "array" or ([.[].id] | unique | length) != length or any(.[];
         (.id | type) != "number" or (.id <= 0 or .id != (.id | floor)) or
@@ -175,7 +177,8 @@ prune() {
            any(.[]; .name == $previous and (.metadata.container.tags | index("previous"))) then
         .[] | .name as $digest |
         select(($keep | index($digest)) == null and
-          (.metadata.container.tags | index("latest") == null and index("previous") == null)) | .id
+          (.metadata.container.tags | index("latest") == null and index("previous") == null) and
+          all(.metadata.container.tags[]; test($retained_tag_pattern) | not)) | .id
       else error("package API does not yet show both verified tag digests") end'); then
       break
     fi
