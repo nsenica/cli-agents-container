@@ -45,11 +45,11 @@ Automated daily builds of an Ubuntu-based Docker image with popular AI coding as
 | python | 3.15.3 |
 | uv | 0.14.0 |
 | ruff | 0.17.8 |
-| backlog | 1.57.4 |
+| backlog | 2.1.1 |
 | playwright | 1.66.1 |
 | chromium | 161.0.8219.4 |
 
-_Last updated: 2026-12-23T08:18:09Z_
+_Last updated: 2026-12-28T09:17:16Z_
 <!-- versions-end -->
 
 ## Usage
